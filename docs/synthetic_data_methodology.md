@@ -16,16 +16,44 @@
 - One observation per month and flavor
 
 ## Generation Method
-Synthetic quantities will be generated using Python
-and NumPy with a fixed random seed of 2026.
 
-The simulation will use fictional baseline planning
-quantities and variation parameters for each flavor.
+The dataset will be generated using Python and NumPy.
 
-All generated quantities will be positive integers.
+- Random seed: 2026
+- Distribution: Normal
+- Standard deviation: 15% of each flavor's baseline
+- Observations: 16 months per flavor
+- Quantity unit: Cases
+- Minimum generated quantity: 1 case
 
-The final numerical parameters and distribution
-choice will be documented before generating data.
+### Fictional Simulation Parameters
+
+| Flavor           | Baseline Cases | Standard Deviation |
+|      ---         |----            |----                |
+| Uva              | 1200           | 180                |
+| Gold             | 1500           | 225                |
+| Ponche de Frutas | 1000           | 150                |
+| Sandia           | 1300           | 195                |
+| Black            | 850            | 127.5              |
+| Blue             | 1150           | 172.5              |
+| Green            | 950            | 142.5              |
+
+### Simulation Assumptions
+
+Each monthly planning quantity will be simulated
+independently using a normal distribution.
+
+Generated values will be rounded to whole cases
+and limited to a minimum of one case.
+
+No trend or seasonality is included.
+
+The baseline quantities and variation levels are
+fictional and do not reproduce the company's
+historical numerical statistics.
+
+The results will represent simulated planning
+behavior, not actual company production output.
 
 ## Data Privacy
 Historical company planning and forecast records
