@@ -69,3 +69,30 @@ quantities, not actual production output.
 Statistical results will describe the synthetic
 dataset and will not be presented as findings about
 the company's actual performance.
+
+## Statistical Reference
+
+The statistical foundation for the simulation is
+the Normal model and z-score transformation
+explained in Chapter 5 of Stats: Data and Models.
+
+The textbook defines:
+
+z = (x - mu) / sigma
+
+Rearranging the relationship gives:
+
+x = mu + sigma * z
+
+The project adapts this relationship by rounding
+simulated values to whole cases and enforcing
+a minimum of one case.
+
+The 15% standard deviation and flavor-specific
+baseline quantities are fictional assumptions,
+not parameters obtained from company data.
+
+Reference:
+De Veaux, R. D., Velleman, P. F., & Bock, D. E.
+(2020). Stats: Data and Models (5th ed.).
+Pearson. Chapter 5, p. 134.
