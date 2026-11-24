@@ -1,3 +1,4 @@
+from pathlib import Path
 
 import numpy as np     # Generate random values, calculate standard deviations, round quantities
 import pandas as pd    # Generate monthly dates, build tables, sort records, validate data
@@ -9,6 +10,16 @@ import pandas as pd    # Generate monthly dates, build tables, sort records, val
 RANDOM_SEED = 2026
 MONTH_COUNT = 16
 VARIATION_RATE = 0.15
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+# Defines the CSV destination
+OUTPUT_FILE = (
+    PROJECT_ROOT
+    / "data"
+    / "synthetic"
+    / "synthetic_monthly_plans.csv"
+)
 
 # Fictional monthly baseline quantities (cases)
 FLAVOR_BASELINES = {
@@ -95,6 +106,8 @@ def main():
     ).any()
     assert (df["cans_per_case"] == 12).all()    # Every case contains 12 cans
     assert (df["can_size_ml"] == 695).all()     # Every can has a nominal size of 695 mL
+    assert (df["quantity_unit"] == "cases").all()
+    assert (df["production_line_id"] == 1).all()
 
     # Displaying the output
     print("PASS: All data validation checks passed.")
@@ -104,6 +117,17 @@ def main():
 
     print("\nFirst 10 synthetic observations:")
     print(df.head(10).to_string(index=False))
+
+    # Export the validated synthetic dataset
+    OUTPUT_FILE.parent.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    df.to_csv(OUTPUT_FILE, index=False)
+
+    print(f"\nDataset successfully exported to:")
+    print(OUTPUT_FILE)
 
 
 if __name__ == "__main__":
