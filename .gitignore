@@ -31,3 +31,7 @@ data/reference/
 *.db
 *.dump
 *.bak
+
+# Python bytecode and cache
+__pycache__/
+*.py[cod]
