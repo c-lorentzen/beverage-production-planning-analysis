@@ -21,9 +21,14 @@ data/reference/
 .env
 .env.*
 !.env.example
+.my.cnf
+.mylogin.cnf
+my.ini
 
 # Python virtual environment
 .venv/
+venv/
+env/
 
 # Local database and backup files
 *.sqlite
@@ -35,3 +40,20 @@ data/reference/
 # Python bytecode and cache
 __pycache__/
 *.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Editors and temporary files
+.vscode/
+.idea/
+*.swp
+*~
+*.tmp
+*.log
+
+# Operating system metadata
+Thumbs.db
+Desktop.ini
+.DS_Store
