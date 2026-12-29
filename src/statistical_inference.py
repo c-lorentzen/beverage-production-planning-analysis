@@ -68,10 +68,21 @@ def analyze_mean(values):
     print(f"P-value: {p_value:.6f}")
 
     # Apply the hypothesis test decision rule.
-    if p_value <= ALPHA:
+    reject_null = p_value <= ALPHA
+    if reject_null:
         print("Decision: Reject H0.")
     else:
         print("Decision: Fail to reject H0.")
+
+    return {
+        "sample_size": n,
+        "mean": mean,
+        "std_dev": std_dev,
+        "interval": (lower_bound, upper_bound),
+        "t_statistic": t_statistic,
+        "p_value": p_value,
+        "reject_null": reject_null,
+    }
 
 
 def main():

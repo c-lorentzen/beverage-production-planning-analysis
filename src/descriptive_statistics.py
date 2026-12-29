@@ -94,6 +94,12 @@ def calculate_statistics(df):
     assert df["flavor"].nunique() == 7
     assert (df.groupby("flavor").size() == 16).all()
 
+    return summarize_by_flavor(df)
+
+
+def summarize_by_flavor(df):
+    """Calculate descriptive statistics for each flavor."""
+
     # Calculate statistics separately for each flavor.
     summary = df.groupby("flavor")["planned_quantity"].agg(
         sample_size="count",

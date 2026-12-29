@@ -70,6 +70,15 @@ def create_histograms(df):
     plt.close(fig)
 
 
+def split_outliers(values, q1, q3, iqr):
+    """Separate observations outside the 1.5 IQR fences."""
+
+    lower_fence = q1 - 1.5 * iqr
+    upper_fence = q3 + 1.5 * iqr
+    inside = values.between(lower_fence, upper_fence)
+    return values[inside], values[~inside]
+
+
 def create_boxplots(df, summary):
     """Compare planning distributions using textbook quartiles."""
 
@@ -88,18 +97,7 @@ def create_boxplots(df, summary):
         q3 = stats["q3"]
         iqr = stats["iqr_cases"]
 
-        # Calculate the textbook's outlier fences.
-        lower_fence = q1 - 1.5 * iqr
-        upper_fence = q3 + 1.5 * iqr
-
-        # Identify observations inside and outside the fences.
-        inside = values[
-            values.between(lower_fence, upper_fence)
-        ]
-
-        outliers = values[
-            ~values.between(lower_fence, upper_fence)
-        ]
+        inside, outliers = split_outliers(values, q1, q3, iqr)
 
         # Use previously calculated textbook quartiles.
         boxplot_stats.append({
