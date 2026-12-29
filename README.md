@@ -1,147 +1,99 @@
-
 # Beverage Production Planning Analysis
 
-## Project Overview
+## Project overview
 
-This project analyzes simulated monthly production planning
-quantities in a beverage manufacturing process using Python,
-MySQL, and statistical methods.
+Which beverage flavors have the largest monthly plans, and which vary most from month to month? This industrial engineering project uses Python and MySQL to compare planned case volumes across **seven flavors over 16 months**.
 
-It was developed as an Honors Independent Study Project at
-Santa Fe College, combining Industrial Engineering,
-Statistics, and Data Analytics.
+A production planning internship at Industrias LURI inspired the question and the month-by-flavor structure. All 112 observations and the parameters used to generate them are fictional. Historical company quantities remain private.
 
-## Objectives
+## Key technical accomplishments
 
-- Generate a reproducible synthetic dataset.
-- Store, retrieve, and validate data using Python and MySQL.
-- Analyze production planning quantities using statistical methods.
-- Compare planning quantities and variability among seven flavors.
-- Apply and interpret inferential statistical methods.
+- Built a deterministic NumPy simulation and validated its output against the committed CSV.
+- Designed a constrained MySQL schema and an idempotent loader that verifies records before committing and rolls back on error.
+- Cross-validated descriptive statistics in SQL and Python, then used SciPy to estimate a confidence interval and test a fictional planning baseline.
+- Implemented nine database-independent unit and regression tests and manually validated the end-to-end MySQL workflow.
 
-## Technologies
+## Technology stack
 
-- Python
-- NumPy
-- Pandas
-- Matplotlib
-- SciPy
-- MySQL
-- Git and GitHub
+Python 3.13, NumPy, pandas, SciPy, Matplotlib, MySQL 8, MySQL Connector/Python and `unittest`. The [dependency list](requirements.txt) pins package versions.
 
-## Dataset
+## Data pipeline architecture
 
-The synthetic dataset contains 112 observations:
+![Synthetic plans flow from NumPy through CSV validation and MySQL to descriptive analysis, inference and visualization. Tests run separately.](figures/data_pipeline.svg)
 
-- Seven beverage flavors.
-- Sixteen months, from January 2022 to April 2023.
-- Quantities measured in cases of 12 cans (695 mL each).
-- Fictional means and an assumed coefficient of variation of 15%.
-- Random seed: 2026.
+## Dataset and simulation methodology
 
-Historical planning records provided a structural reference.
-No confidential historical numerical values are included.
+The [synthetic dataset](data/synthetic/synthetic_monthly_plans.csv) contains one plan per flavor per month from January 2022 through April 2023. Each case contains 12 cans of 695 mL.
 
-## Project Workflow
+With seed `2026`, NumPy draws independent monthly quantities from a normal distribution for each flavor. The assumed standard deviation is 15% of that flavor’s fictional mean. The generator rounds to whole cases and enforces a minimum of one. See the [simulation assumptions and baselines](docs/synthetic_data_methodology.md).
 
-1. Generate synthetic data using Python and NumPy.
-2. Validate and export the dataset to CSV.
-3. Load the synthetic observations into MySQL.
-4. Calculate descriptive statistics using SQL and Python.
-5. Generate histograms and comparative boxplots.
-6. Perform statistical inference using SciPy.
-7. Interpret the statistical results.
+## Database design
 
-## Statistical Methods
+The single table uses a primary key and a unique month–flavor pair to prevent duplicate plans. MySQL checks for nonnegative quantities, case units, fixed packaging and production line 1. Python additionally requires positive whole cases.
 
-- Normal distribution simulation
-- Mean and median
-- Range, variance, and standard deviation
-- Quartiles and interquartile range
-- Histograms and boxplots
-- Outlier identification using the 1.5 × IQR rule
-- 95% confidence interval
-- Two-tailed one-sample t-test
+![Final synthetic_monthly_plans table with eight columns, keys, defaults and five check constraints](figures/database_erd.svg)
 
-## Key Findings
+## Statistical analysis and key findings
 
-- Gold has the highest average planned quantity.
-- Black has the lowest average planned quantity.
-- Uva has the most consistent planning quantities in
-  terms of absolute variability.
-- Sandia presents the greatest absolute variability.
-- The hypothesis test for Gold found insufficient evidence
-  that the simulated mean differs from its fictional baseline.
+| Flavor | Finding in the simulated sample |
+| --- | --- |
+| Gold | Highest monthly mean at **1,509.44 cases** |
+| Sandia | Greatest absolute variability, with a sample standard deviation of **263.07 cases** |
+| Uva | Smallest sample standard deviation at **133.21 cases**, with one low outlier of **859 cases** |
 
-## Statistical Visualizations
+**Gold’s fictional baseline was 1,500 cases.** The 95% confidence interval for the mean was **1,394.13 to 1,624.74 cases**. A two-sided one-sample t-test gave *t*(15) = 0.1745 and *p* = 0.863840. At α = 0.05, the sample provided insufficient evidence to reject the null hypothesis that the mean equals 1,500 cases.
 
-### Histograms
+## Statistical visualizations
 
-![Histograms](figures/histograms_by_flavor.png)
+### Planned volume and variability
 
-### Comparative Boxplots
+Points show sample means. Bars extend one sample standard deviation in each direction and describe monthly spread.
 
-![Boxplots](figures/boxplots_by_flavor.png)
+![Mean planned cases and sample standard deviations by flavor, ranked by mean](figures/planning_quantity_summary.png)
 
-## Reproducing the Project
+### Comparative boxplots
 
-### 1. Python environment
+The analysis uses the median of each half of the ordered sample for its quartiles. Values beyond the 1.5 × IQR fences are flagged as potential outliers.
 
-Create a virtual environment and install the dependencies:
+![Boxplots ranked by median with Uva’s 859-case observation labeled](figures/boxplots_by_flavor.png)
 
-    python -m venv .venv
-    .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+The [five-bin histograms](figures/histograms_by_flavor.png) share a frequency scale and use separate case ranges for each flavor.
 
-### 2. Database configuration
+## Automated testing and validation
 
-Install and configure MySQL 8.
+The [nine tests](tests/test_analysis.py) check reproducibility, dataset integrity, descriptive statistics, quartiles, outlier detection, inference and the Gold regression results. They require no running database.
 
-Execute the following scripts in order for a fresh database:
+The separate manual integration check covers loading and verifying 112 MySQL rows, comparing SQL and pandas results, running inference and exporting all three charts.
 
-- sql/01_create_database.sql
-- sql/02_create_table.sql
-- sql/03_define_case_packaging.sql
+## Repository structure
 
-Configure a local MySQL user named statistics_isp with
-the required database permissions.
+| Directory | Contents |
+| --- | --- |
+| [src](src/) | Simulation, database access, ingestion, analysis and plotting |
+| [sql](sql/) | Database setup, schema migration and descriptive queries |
+| [data/synthetic](data/synthetic/) | Reproducible monthly plans |
+| [figures](figures/) | Architecture, schema and statistical figures |
+| [tests](tests/) | Unit and regression tests |
+| [docs](docs/) | Execution guide and simulation methodology |
 
-The Python connection module prompts for the password
-at runtime.
+## Quick start
 
-The packaging migration (03) should only be applied once.
+To run the tests without a MySQL server, run these commands from the repository root in PowerShell with Python 3.13.
 
-### 3. Execute the Python scripts
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
 
-From the repository root, using the virtual environment:
-
-    .\.venv\Scripts\python.exe src/generate_synthetic_data.py
-    .\.venv\Scripts\python.exe src/load_synthetic_data.py
-    .\.venv\Scripts\python.exe src/descriptive_statistics.py
-    .\.venv\Scripts\python.exe src/statistical_visualizations.py
-    .\.venv\Scripts\python.exe src/statistical_inference.py
-
-SQL descriptive statistics can also be calculated using
-sql/04_descriptive_statistics.sql.
+For the full workflow, follow the [execution runbook](docs/runbook.md).
 
 ## Limitations
 
-All quantities are synthetic and represent production
-planning rather than actual manufacturing output.
+The simulation omits trend, seasonality, downtime and material shortages. Its short, independent samples cannot establish actual manufacturing output, forecast demand or measure operational performance.
 
-The model excludes downtime, material shortages,
-seasonality, and other operational factors.
+## Academic context and authorship
 
-The statistical findings demonstrate simulated conditions
-and do not establish actual company performance.
+**Cristhian Guido Lorentzen Burgos** developed this project as a Fall 2026 Honors Independent Study at Santa Fe College.
 
-## Statistical Reference
-
-De Veaux, R. D., Velleman, P. F., & Bock, D. E.
-(2020). Stats: Data and Models (5th ed.). Pearson.
-
-## Author
-
-Cristhian Guido Lorentzen Burgos
-
-Honors Independent Study Project — Fall 2026
-Santa Fe College
+Statistical reference — De Veaux, R. D., Velleman, P. F., & Bock, D. E. (2020). *Stats: Data and Models* (5th ed.). Pearson.

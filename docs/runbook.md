@@ -1,138 +1,141 @@
-# Project Execution Runbook
+# Beverage Production Planning Analysis execution runbook
 
-Beverage Production Planning Analysis — Honors Independent Study Project
+Run PowerShell commands from the repository root, where [requirements.txt](../requirements.txt) lives. Execute SQL in MySQL Workbench. Stop at the first failed check.
 
-This guide explains how to run the project, what each script does, and how to check the results. All analyzed quantities are synthetic production planning quantities, not actual production output.
+| Goal | Where to start |
+| --- | --- |
+| Verify the committed data and calculations without MySQL | Sections 1 and 2 |
+| Set up a fresh local database | Complete sections 1–3, then run section 4 |
+| Repeat the analysis with an existing environment and final schema | Run sections 2 and 4. Skip database setup. |
 
-## 1. First-time setup (Windows PowerShell)
+## 1. Prepare the Python environment
 
-Open PowerShell in the repository root (the folder containing `README.md`). Use Python 3.13, Git, and MySQL 8. The original project used MySQL 8.0.44.
+Use Windows PowerShell, a local checkout and Python 3.13. The full pipeline also requires a running MySQL 8 server and a SQL client. The original project used MySQL 8.0.44.
 
-Create the virtual environment and install dependencies if they are not already configured:
+Confirm that `python` resolves to Python 3.13. Create the environment once, then install the pinned dependencies.
 
 ```powershell
+python --version
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m pip check
 ```
 
-For a fresh MySQL installation, start the MySQL server and use an administrative connection in MySQL Workbench to execute these scripts in order:
+Expect `No broken requirements found.` The commands use the virtual environment directly, so activation is optional. Use standard Python execution because several validation checks rely on assertions.
 
-1. `sql/01_create_database.sql` — creates the database.
-2. `sql/02_create_table.sql` — creates the initial table.
-3. `sql/03_define_case_packaging.sql` — adds the final packaging fields and constraints. Apply this migration only once to a newly created initial table.
+## 2. Run the database-independent tests
 
-The Python connection module uses `127.0.0.1`, port `3306`, database `honors_beverage_planning`, and user `statistics_isp`. Create the local account if necessary and grant it access to this database. For example, using an administrator connection, substitute your own password before executing:
-
-```sql
-CREATE USER IF NOT EXISTS 'statistics_isp'@'localhost'
-    IDENTIFIED BY 'REPLACE_WITH_YOUR_OWN_PASSWORD';
-GRANT SELECT, INSERT ON honors_beverage_planning.*
-    TO 'statistics_isp'@'localhost';
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-If the account already exists, use its existing password or have the administrator configure it. Never save your real password in the repository. The Python scripts prompt for it when connecting to MySQL.
+Expect nine tests and `OK`. The [suite](../tests/test_analysis.py) regenerates plans in memory, compares them with the committed CSV, checks data integrity and tests the statistical functions against small examples and Gold’s reference results. It does not connect to MySQL or overwrite figures.
 
-Do not repeat the database migration if your database is already configured.
+## 3. Configure MySQL once
 
-## 2. Routine execution
+### Create the schema
 
-Run the following commands from the repository root, one at a time. Check that each step succeeds before continuing. Enter your local MySQL password when prompted.
+Use an administrative connection. For a **fresh database**, execute these files in order.
 
-### Step 1 — Generate synthetic data
+1. [01_create_database.sql](../sql/01_create_database.sql) creates `honors_beverage_planning`.
+2. [02_create_table.sql](../sql/02_create_table.sql) creates `synthetic_monthly_plans` with the initial `package_size_ml` column.
+3. [03_define_case_packaging.sql](../sql/03_define_case_packaging.sql) renames that column to `can_size_ml`, adds `cans_per_case` and updates the constraints.
+
+**Apply migration 03 only once.** It drops an existing constraint and renames a column. Repeating it against a migrated table will fail. If setup was interrupted or the schema already exists, inspect it before executing any migration.
+
+```sql
+SHOW CREATE TABLE honors_beverage_planning.synthetic_monthly_plans;
+```
+
+Compare the result with the [final schema](../figures/database_erd.svg). Expect eight columns, a unique key on `(plan_month, flavor)`, five checks and packaging defaults of 695 mL and 12 cans. If the final schema is present, skip migrations. If only part of the migration succeeded, resolve the discrepancy before loading data.
+
+### Configure the application account
+
+The [connection module](../src/db_connection.py) connects to `127.0.0.1` on port `3306` as `statistics_isp`. For a new local account, run the following as an administrator. MySQL returns a generated password once. Store it privately. If the account already exists, skip `CREATE USER` and verify its grants.
+
+```sql
+CREATE USER 'statistics_isp'@'127.0.0.1' IDENTIFIED BY RANDOM PASSWORD;
+GRANT SELECT, INSERT ON honors_beverage_planning.synthetic_monthly_plans
+    TO 'statistics_isp'@'127.0.0.1';
+SHOW GRANTS FOR 'statistics_isp'@'127.0.0.1';
+```
+
+Use the account matching the local connection. If the existing setup uses `'statistics_isp'@'localhost'`, check that account’s grants before creating another account. Enter the password only at the Python prompt. Keep credentials and historical records outside the repository.
+
+Test the connection without loading data.
+
+```powershell
+.\.venv\Scripts\python.exe src\db_connection.py
+```
+
+Expect `MySQL connection successful!` and a row count of zero for a new table or 112 for a completed load.
+
+## 4. Run or repeat the pipeline
+
+### Generate the synthetic CSV
 
 ```powershell
 .\.venv\Scripts\python.exe src\generate_synthetic_data.py
 ```
 
-- Reads the fictional means defined in the script, not the original company records.
-- Uses NumPy, a Normal model, a 15% assumed coefficient of variation, and seed 2026.
-- Validates and exports 112 observations (seven flavors across 16 months).
-- Output: `data/synthetic/synthetic_monthly_plans.csv`.
+This overwrites the [synthetic CSV](../data/synthetic/synthetic_monthly_plans.csv). Skip generation to reuse the committed file. The [simulation methodology](synthetic_data_methodology.md) specifies seed 2026 and fictional monthly means. Expect `PASS: All data validation checks passed.` with 112 observations, 16 months and seven flavors.
 
-### Step 2 — Load data into MySQL
+### Load and verify the plans
 
 ```powershell
 .\.venv\Scripts\python.exe src\load_synthetic_data.py
 ```
 
-- Reads and validates the synthetic CSV using Pandas.
-- Uses the shared `db_connection.py` module to connect to MySQL.
-- Inserts records into `synthetic_monthly_plans` if the table is empty; otherwise it verifies existing records against the CSV.
-- Expected result: 112 matching database records, no duplicate insertion. If the records differ, investigate before proceeding.
+The loader validates the CSV before connecting. On an empty table it inserts all rows. On subsequent runs it skips insertion and compares the stored row count and seven data fields against the CSV, excluding the generated ID. It commits only after verification and rolls back on error. It never replaces mismatched rows.
 
-### Step 3 — Calculate descriptive statistics
+Expect `PASS: CSV validation successful.`, `PASS: Database validation successful.` and `Total database records: 112`. To check repeatability, run the same command again. Expect `Table already contains records.` and the same validated count.
+
+### Cross-check descriptive statistics
 
 ```powershell
 .\.venv\Scripts\python.exe src\descriptive_statistics.py
 ```
 
-- Retrieves monthly planning quantities and SQL summaries from MySQL.
-- Calculates sample size, mean, median, minimum, maximum, range, sample variance, sample standard deviation, quartiles, and IQR for each flavor.
-- Cross-checks the statistics shared by Python and SQL before displaying them.
-- Expected result: `PASS: Python and SQL statistics match.` followed by a seven-flavor summary in the terminal.
+Expect `PASS: Python and SQL statistics match.` followed by seven flavor summaries. Python compares counts, means, minima, maxima, ranges, sample variances and sample standard deviations with unrounded SQL aggregates. Python also calculates medians, quartiles and interquartile ranges.
 
-Optional: run `sql/04_descriptive_statistics.sql` in MySQL Workbench to display the SQL descriptive statistics separately.
+Optionally execute [04_descriptive_statistics.sql](../sql/04_descriptive_statistics.sql) in Workbench after loading. This read-only report rounds selected results for display and is separate from the automated comparison.
 
-### Step 4 — Generate statistical visualizations
-
-```powershell
-.\.venv\Scripts\python.exe src\statistical_visualizations.py
-```
-
-- Reuses data retrieval and descriptive statistics functions.
-- Creates histograms and comparative boxplots, including potential outliers based on the 1.5 × IQR rule.
-- Expected result: `PASS: Statistical visualizations generated.`
-- Output files: `figures/histograms_by_flavor.png` and `figures/boxplots_by_flavor.png`.
-
-### Step 5 — Perform statistical inference
+### Run statistical inference
 
 ```powershell
 .\.venv\Scripts\python.exe src\statistical_inference.py
 ```
 
-- Retrieves Gold's 16 synthetic observations.
-- Uses SciPy and NumPy to calculate a 95% t-confidence interval and a two-tailed one-sample t-test against the fictional baseline of 1,500 cases.
-- Output: statistical inference results in the terminal.
+The two-sided one-sample t-test compares Gold’s simulated mean with the fictional baseline of 1,500 cases at α = 0.05.
 
-Expected results for the original dataset:
+| Check | Expected result |
+| --- | --- |
+| Sample size and degrees of freedom | 16 and 15 |
+| Mean and sample standard deviation | 1,509.44 and 216.39 cases |
+| 95% confidence interval for the mean | 1,394.13 to 1,624.74 cases |
+| t-statistic and p-value | 0.1745 and 0.863840 |
+| Decision | `Fail to reject H0.` |
 
-| Measure | Result |
-| --- | ---: |
-| Sample size | 16 |
-| Sample mean (cases) | 1509.44 |
-| Sample standard deviation (cases) | 216.39 |
-| Degrees of freedom | 15 |
-| 95% confidence interval (cases) | (1394.13, 1624.74) |
-| P-value | 0.863840 |
-| Decision | Fail to reject H0 |
+### Export the statistical figures
 
-The inference demonstrates sampling variability under simulated conditions; it is not evidence about actual company operations.
-
-## 3. How the components connect
-
-```text
-Fictional parameters + structural reference (no historical values)
-    -> Python data generation
-    -> Synthetic CSV
-    -> Python validation and loading
-    -> MySQL database
-    -> SQL and Python descriptive statistics
-    -> Histograms, boxplots and statistical inference
-    -> Results and interpretation
+```powershell
+.\.venv\Scripts\python.exe src\statistical_visualizations.py
 ```
 
-`db_connection.py` is a shared database connection module imported by other scripts. It does not need to be executed separately during the routine pipeline.
+Expect `PASS: Statistical visualizations generated.` The script reads MySQL and replaces three 300 DPI PNG files.
 
-## 4. Troubleshooting
+- [Planning quantity summary](../figures/planning_quantity_summary.png) ranks means and shows ±1 sample standard deviation. These bars describe spread. The confidence interval for Gold appears in the inference output.
+- [Comparative boxplots](../figures/boxplots_by_flavor.png) rank medians and flag Uva’s 859-case observation using median-of-halves quartiles and 1.5 × IQR fences.
+- [Histograms](../figures/histograms_by_flavor.png) use five bins per flavor, independent horizontal scales and a common frequency scale.
 
-| Problem | What to check |
+## 5. Troubleshooting
+
+| Symptom | Action |
 | --- | --- |
-| Python executable not found | Open PowerShell in the repository root and confirm `.venv` exists. |
-| Missing Python library | Install dependencies using `.\.venv\Scripts\python.exe -m pip install -r requirements.txt`. |
-| MySQL connection error | Confirm the MySQL server is running and the account, password and database are correct. |
-| Table missing | Complete the first-time database setup. |
-| Existing database records differ from CSV | Verify the generation parameters, CSV and database records; do not delete records automatically. |
-| Python and SQL statistics differ | Stop and inspect the dataset and statistical calculations. |
-
-The fixed seed, unchanged model parameters, and pinned dependency versions support reproducibility. Keep confidential records and credentials outside the repository.
+| Missing interpreter or package | Check the working directory and Python version. Repeat the installation and dependency check in section 1. |
+| CSV comparison fails | Check the committed CSV, seed, fictional baselines and pinned NumPy version before regenerating anything. |
+| Connection refused or access denied | Check the server, port, matching user and host, password and table grants. Retry the connection test. |
+| Unknown packaging column or missing constraint | Inspect `SHOW CREATE TABLE` and compare it with the final schema. Avoid blindly replaying migration 03. |
+| Existing rows differ from the CSV | Stop and compare the month–flavor pairs, quantities and packaging. The loader will not repair a partial load. Preserve existing rows during diagnosis. |
+| SQL and Python results differ | Verify the 112 stored rows and sample statistics. Compare full-precision results before applying display rounding. |
+| Figure export fails | Confirm the database connection and write access to `figures/`. Close any application locking the output files. |
